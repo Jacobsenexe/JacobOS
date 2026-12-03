@@ -1,0 +1,8 @@
+{
+  "uuid": "jacobos-timer@local",
+  "name": "JacobOS Focus Timer",
+  "description": "Displays the active JacobOS focus session in the Fedora GNOME top bar.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "version": 1,
+  "url": "http://localhost:3000"
+}

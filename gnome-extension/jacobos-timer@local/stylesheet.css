@@ -1,0 +1,24 @@
+.jacobos-panel-box {
+  spacing: 6px;
+  padding: 0 4px;
+}
+
+.jacobos-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+}
+
+.jacobos-theme {
+  font-weight: 600;
+}
+
+.jacobos-time {
+  font-family: monospace;
+  font-feature-settings: "tnum";
+  font-weight: 700;
+}
+
+.jacobos-paused {
+  opacity: 0.65;
+}

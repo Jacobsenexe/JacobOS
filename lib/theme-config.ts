@@ -1,0 +1,105 @@
+export interface ThemeDefinition {
+  id: string;
+  name: string;
+  description: string;
+  previewColor: string;
+  variables: Record<string, string>;
+}
+
+export const THEMES: ThemeDefinition[] = [
+  {
+    id: "linear-dark",
+    name: "Linear Dark",
+    description: "Deep zinc charcoal with refined violet/indigo accents and subtle glow",
+    previewColor: "#6366f1",
+    variables: {
+      "--background": "#09090b",
+      "--foreground": "#f4f4f5",
+      "--surface-50": "#121215",
+      "--surface-100": "#18181b",
+      "--surface-200": "#27272a",
+      "--surface-300": "#3f3f46",
+      "--border": "#27272a",
+      "--accent": "#6366f1",
+      "--accent-foreground": "#ffffff",
+      "--accent-muted": "#6366f120",
+      "--glow": "rgba(99, 102, 241, 0.25)",
+    },
+  },
+  {
+    id: "oled-black",
+    name: "OLED Pure Black",
+    description: "Stark pure black with high-contrast monochrome silver borders and crisp text",
+    previewColor: "#e4e4e7",
+    variables: {
+      "--background": "#000000",
+      "--foreground": "#ffffff",
+      "--surface-50": "#080808",
+      "--surface-100": "#121212",
+      "--surface-200": "#1c1c1c",
+      "--surface-300": "#2e2e2e",
+      "--border": "#222222",
+      "--accent": "#ffffff",
+      "--accent-foreground": "#000000",
+      "--accent-muted": "rgba(255, 255, 255, 0.15)",
+      "--glow": "rgba(255, 255, 255, 0.2)",
+    },
+  },
+  {
+    id: "tokyo-night",
+    name: "Tokyo Night",
+    description: "Deep neon night with cyan, purple and magenta cyber highlights",
+    previewColor: "#7aa2f7",
+    variables: {
+      "--background": "#0c0e14",
+      "--foreground": "#c0caf5",
+      "--surface-50": "#131722",
+      "--surface-100": "#1a1f2e",
+      "--surface-200": "#242b3d",
+      "--surface-300": "#323c55",
+      "--border": "#23293d",
+      "--accent": "#7aa2f7",
+      "--accent-foreground": "#0c0e14",
+      "--accent-muted": "rgba(122, 162, 247, 0.15)",
+      "--glow": "rgba(122, 162, 247, 0.3)",
+    },
+  },
+  {
+    id: "nord",
+    name: "Nord Frost",
+    description: "Arctic cold dark palette with cool glacier blue and aurora teal",
+    previewColor: "#88c0d0",
+    variables: {
+      "--background": "#14171d",
+      "--foreground": "#eceff4",
+      "--surface-50": "#1b2028",
+      "--surface-100": "#242a35",
+      "--surface-200": "#2e3440",
+      "--surface-300": "#3b4252",
+      "--border": "#2e3440",
+      "--accent": "#88c0d0",
+      "--accent-foreground": "#14171d",
+      "--accent-muted": "rgba(136, 192, 208, 0.15)",
+      "--glow": "rgba(136, 192, 208, 0.25)",
+    },
+  },
+  {
+    id: "cyberpunk",
+    name: "Cyberpunk 2077",
+    description: "High-contrast dark grid with electric amber yellow and cyber cyan details",
+    previewColor: "#eab308",
+    variables: {
+      "--background": "#08080a",
+      "--foreground": "#fef08a",
+      "--surface-50": "#111115",
+      "--surface-100": "#191920",
+      "--surface-200": "#252530",
+      "--surface-300": "#373748",
+      "--border": "#312e8140",
+      "--accent": "#eab308",
+      "--accent-foreground": "#000000",
+      "--accent-muted": "rgba(234, 179, 8, 0.15)",
+      "--glow": "rgba(234, 179, 8, 0.3)",
+    },
+  },
+];

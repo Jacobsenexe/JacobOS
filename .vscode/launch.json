@@ -1,0 +1,17 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "JacobOS: Next.js Dev",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm run dev"
+    },
+    {
+      "name": "JacobOS: Production Build & Start",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm run build && npm start"
+    }
+  ]
+}

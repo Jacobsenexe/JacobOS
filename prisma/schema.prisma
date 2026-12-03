@@ -1,0 +1,89 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./jacobos.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Theme {
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  color       String    @default("#6366f1")
+  icon        String?   @default("BookOpen")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  projects    Project[]
+  sessions    Session[]
+}
+
+model Project {
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  themeId     String
+  theme       Theme     @relation(fields: [themeId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  sessions    Session[]
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  themeId      String
+  theme        Theme    @relation(fields: [themeId], references: [id], onDelete: Cascade)
+  projectId    String?
+  project      Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  startedAt    DateTime
+  endedAt      DateTime
+  durationSec  Int      // elapsed seconds tracked
+  notes        String?  // reflection / accomplishments
+  createdAt    DateTime @default(now())
+}
+
+model CalendarEvent {
+  id          String    @id @default(cuid())
+  title       String
+  description String?
+  startDate   DateTime
+  endDate     DateTime
+  allDay      Boolean   @default(false)
+  color       String?   @default("#3b82f6")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model GoogleConfig {
+  id                  String    @id @default("default")
+  refreshToken        String?
+  accessToken         String?
+  tokenExpiry         DateTime?
+  email               String?
+  selectedCalendarIds String    @default("[]") // JSON array of calendar IDs
+  defaultCalendarId   String?
+  updatedAt           DateTime  @updatedAt
+}
+
+model UserPreference {
+  id                String  @id @default("default")
+  activeThemeId     String  @default("linear-dark") // linear-dark, tokyo-night, nord, oled, cyberpunk
+  breakIntervalMins Int     @default(45)            // Break reminder frequency
+  notifications     Boolean @default(true)
+}
+
+model ActiveTimer {
+  id             String    @id @default("default")
+  isRunning      Boolean   @default(false)
+  isPaused       Boolean   @default(false)
+  themeId        String?
+  themeName      String?
+  themeColor     String?
+  projectId      String?
+  projectName    String?
+  sessionStartAt DateTime?
+  resumedAt      DateTime?
+  baseElapsedSec Int       @default(0)
+  updatedAt      DateTime  @updatedAt
+}
