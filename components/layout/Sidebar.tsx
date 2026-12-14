@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTimer } from "@/context/TimerContext";
 import { formatSecondsToDigital } from "@/lib/utils";
+import { authClient } from "@/lib/auth-client";
 import {
   LayoutDashboard,
   Timer,
@@ -26,7 +27,7 @@ export function Sidebar() {
   const { isRunning, isPaused, elapsedSeconds, selectedTheme, pauseTimer, resumeTimer } = useTimer();
 
   useEffect(() => {
-    fetch("/api/auth/status")
+    fetch("/api/auth/setup-status", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.mode === "enabled" && data?.authenticated) {
@@ -37,7 +38,7 @@ export function Sidebar() {
   }, []);
 
   const handleLogout = async () => {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    await authClient.signOut().catch(() => {});
     window.location.href = "/login";
   };
 

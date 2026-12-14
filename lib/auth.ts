@@ -1,125 +1,151 @@
-export const SESSION_COOKIE_NAME = "jacobos_session";
-export const CHALLENGE_COOKIE_NAME = "jacobos_challenge_id";
-export const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 14; // 14 days
-export const CHALLENGE_MAX_AGE_SEC = 300; // 5 minutes
+import { betterAuth, APIError } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
+import { prismaAdapter } from "better-auth/adapters/prisma";
+import { nextCookies } from "better-auth/next-js";
+import { passkey } from "@better-auth/passkey";
+import { headers } from "next/headers";
+import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import {
+  getAuthMode,
+  isSetupTokenConfigured,
+  verifySetupToken,
+} from "@/lib/auth-config";
 
-export type AuthMode = "enabled" | "disabled" | "misconfigured";
-
-const encoder = new TextEncoder();
-
-export function getAuthMode(): AuthMode {
-  const secret = process.env.AUTH_SECRET;
-  if (secret && secret.length > 0) {
-    return "enabled";
+function resolveBaseUrl(): string {
+  if (process.env.BETTER_AUTH_URL) {
+    return process.env.BETTER_AUTH_URL.replace(/\/$/, "");
   }
-  if (process.env.VERCEL === "1" || process.env.NODE_ENV === "production") {
-    return "misconfigured";
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
   }
-  return "disabled";
+  if (process.env.VERCEL_URL) {
+    return `https://${process.env.VERCEL_URL}`;
+  }
+  return "http://localhost:3000";
 }
 
-export function isSetupTokenConfigured(): boolean {
-  return Boolean(process.env.AUTH_SETUP_TOKEN && process.env.AUTH_SETUP_TOKEN.length > 0);
+function buildTrustedOrigins(baseURL: string): string[] {
+  const origins = new Set<string>([baseURL]);
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    origins.add(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
+  }
+  if (process.env.VERCEL_URL) {
+    origins.add(`https://${process.env.VERCEL_URL}`);
+  }
+  if (process.env.WEBAUTHN_ORIGIN) {
+    for (const o of process.env.WEBAUTHN_ORIGIN.split(",")) {
+      const trimmed = o.trim();
+      if (trimmed) origins.add(trimmed);
+    }
+  }
+  if (process.env.NODE_ENV !== "production") {
+    origins.add("http://localhost:3000");
+  }
+  return Array.from(origins);
 }
 
-function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a[i] ^ b[i];
+const baseURL = resolveBaseUrl();
+
+export const auth = betterAuth({
+  secret:
+    process.env.BETTER_AUTH_SECRET ||
+    "local-dev-only-better-auth-secret-32chars",
+  baseURL,
+  trustedOrigins: buildTrustedOrigins(baseURL),
+  database: prismaAdapter(prisma, {
+    provider: "postgresql",
+  }),
+  session: {
+    modelName: "AuthSession",
+    expiresIn: 60 * 60 * 24 * 14,
+    updateAge: 60 * 60 * 24,
+  },
+  emailAndPassword: {
+    enabled: true,
+  },
+  plugins: [
+    passkey({
+      rpName: "JacobOS",
+      ...(process.env.WEBAUTHN_RP_ID
+        ? { rpID: process.env.WEBAUTHN_RP_ID }
+        : {}),
+      ...(process.env.WEBAUTHN_ORIGIN
+        ? { origin: process.env.WEBAUTHN_ORIGIN }
+        : {}),
+      authenticatorSelection: {
+        residentKey: "required",
+        userVerification: "required",
+      },
+    }),
+    nextCookies(),
+  ],
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      const setupToken =
+        ctx.headers?.get("x-setup-token") ??
+        ctx.request?.headers?.get("x-setup-token") ??
+        "";
+
+      if (ctx.path.startsWith("/sign-up")) {
+        const userCount = await prisma.user.count();
+        if (userCount >= 1) {
+          throw new APIError("FORBIDDEN", {
+            message: "Registrierung ist geschlossen (Single-User-Modus).",
+          });
+        }
+        if (!isSetupTokenConfigured() || !(await verifySetupToken(setupToken))) {
+          throw new APIError("FORBIDDEN", {
+            message: "Ungültiger oder fehlender Setup-Token.",
+          });
+        }
+      }
+
+      if (ctx.path === "/sign-in/email") {
+        const passkeyCount = await prisma.passkey.count();
+        if (passkeyCount > 0) {
+          throw new APIError("FORBIDDEN", {
+            message:
+              "Passwort-Login ist deaktiviert. Bitte mit Passkey anmelden.",
+          });
+        }
+        if (!isSetupTokenConfigured() || !(await verifySetupToken(setupToken))) {
+          throw new APIError("FORBIDDEN", {
+            message: "Ungültiger oder fehlender Setup-Token.",
+          });
+        }
+      }
+
+      if (ctx.path === "/passkey/delete-passkey") {
+        const passkeyCount = await prisma.passkey.count();
+        if (passkeyCount <= 1) {
+          throw new APIError("BAD_REQUEST", {
+            message:
+              "Der letzte Passkey kann nicht gelöscht werden. Füge zuerst einen zweiten Passkey hinzu.",
+          });
+        }
+      }
+    }),
+  },
+});
+
+export async function requireApiAuth(): Promise<NextResponse | null> {
+  const mode = getAuthMode();
+  if (mode === "disabled") {
+    return null;
   }
-  return diff === 0;
-}
-
-function bytesToBase64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-function base64UrlToBytes(str: string): Uint8Array {
-  const base64 = str.replace(/-/g, "+").replace(/_/g, "/");
-  const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  return bytes;
-}
-
-export async function verifySetupToken(input: string): Promise<boolean> {
-  const expected = process.env.AUTH_SETUP_TOKEN;
-  if (!expected || !input) return false;
-
-  const [inputHash, expectedHash] = await Promise.all([
-    crypto.subtle.digest("SHA-256", encoder.encode(input)),
-    crypto.subtle.digest("SHA-256", encoder.encode(expected)),
-  ]);
-
-  return timingSafeEqual(new Uint8Array(inputHash), new Uint8Array(expectedHash));
-}
-
-async function getSigningKey(): Promise<CryptoKey> {
-  const secret = process.env.AUTH_SECRET;
-  if (!secret || secret.length === 0) {
-    throw new Error("AUTH_SECRET is not configured");
-  }
-
-  return crypto.subtle.importKey(
-    "raw",
-    encoder.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-}
-
-export async function createSessionToken(): Promise<string> {
-  const exp = Date.now() + SESSION_MAX_AGE_SEC * 1000;
-  const payload = String(exp);
-  const key = await getSigningKey();
-  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(payload));
-  return `${payload}.${bytesToBase64Url(new Uint8Array(signature))}`;
-}
-
-export async function verifySessionToken(token: string | undefined): Promise<boolean> {
-  if (!token || getAuthMode() !== "enabled") {
-    return false;
-  }
-
-  const parts = token.split(".");
-  if (parts.length !== 2 || !parts[0] || !parts[1]) {
-    return false;
-  }
-
-  const exp = Number(parts[0]);
-  if (!Number.isFinite(exp) || exp <= Date.now()) {
-    return false;
-  }
-
-  try {
-    const key = await getSigningKey();
-    const expectedSig = new Uint8Array(
-      await crypto.subtle.sign("HMAC", key, encoder.encode(parts[0]))
+  if (mode === "misconfigured") {
+    return NextResponse.json(
+      { error: "BETTER_AUTH_SECRET is not configured" },
+      { status: 503 }
     );
-    const actualSig = base64UrlToBytes(parts[1]);
-    return timingSafeEqual(actualSig, expectedSig);
-  } catch {
-    return false;
   }
-}
 
-export function sanitizeRedirectPath(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/login")) {
-    return "/";
+  const session = await auth.api.getSession({
+    headers: headers(),
+  });
+  if (!session) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  return raw;
-}
-
-export function isHttpsRequest(req: Request): boolean {
-  const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  return forwardedProto === "https" || req.url.startsWith("https://");
+  return null;
 }

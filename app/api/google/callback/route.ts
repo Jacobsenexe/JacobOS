@@ -2,9 +2,12 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { google } from "googleapis";
 import { prisma } from "@/lib/prisma";
+import { requireApiAuth } from "@/lib/auth";
 import { createOAuthClient, resolveRedirectUri } from "@/lib/google";
 
 export async function GET(req: Request) {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   const url = new URL(req.url);
   const code = url.searchParams.get("code");
   const error = url.searchParams.get("error");

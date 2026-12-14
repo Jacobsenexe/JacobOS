@@ -1,8 +1,11 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireApiAuth } from "@/lib/auth";
 
 export async function GET() {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   try {
     const themes = await prisma.theme.findMany({
       include: {
@@ -40,6 +43,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   try {
     const body = await req.json();
     const { name, description, color, icon } = body;

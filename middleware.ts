@@ -1,17 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  SESSION_COOKIE_NAME,
-  getAuthMode,
-  verifySessionToken,
-} from "@/lib/auth";
+import { getSessionCookie } from "better-auth/cookies";
+import { getAuthMode } from "@/lib/auth-config";
 
-const PUBLIC_PATHS = new Set([
-  "/api/auth/status",
-  "/api/auth/logout",
-  "/api/auth/passkey/login/options",
-  "/api/auth/passkey/login/verify",
-  "/api/auth/passkey/register/options",
-  "/api/auth/passkey/register/verify",
+const PUBLIC_EXACT_PATHS = new Set([
   "/manifest.webmanifest",
   "/icon.svg",
   "/favicon.ico",
@@ -23,10 +14,10 @@ export const config = {
   ],
 };
 
-export async function middleware(req: NextRequest) {
+export function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
 
-  if (PUBLIC_PATHS.has(pathname)) {
+  if (PUBLIC_EXACT_PATHS.has(pathname) || pathname.startsWith("/api/auth/")) {
     return NextResponse.next();
   }
 
@@ -45,24 +36,19 @@ export async function middleware(req: NextRequest) {
     }
     if (pathname.startsWith("/api/")) {
       return NextResponse.json(
-        { error: "AUTH_SECRET is not configured" },
+        { error: "BETTER_AUTH_SECRET is not configured" },
         { status: 503 }
       );
     }
     return NextResponse.redirect(new URL("/login", req.url));
   }
 
-  const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
-  const authenticated = await verifySessionToken(token);
-
   if (pathname === "/login") {
-    if (authenticated) {
-      return NextResponse.redirect(new URL("/", req.url));
-    }
     return NextResponse.next();
   }
 
-  if (!authenticated) {
+  const hasCookie = Boolean(getSessionCookie(req));
+  if (!hasCookie) {
     if (pathname.startsWith("/api/")) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }

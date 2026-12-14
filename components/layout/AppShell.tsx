@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { TimerProvider } from "@/context/TimerContext";
@@ -13,6 +13,25 @@ import { FinishSessionModal } from "@/components/timer/FinishSessionModal";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+
+  useEffect(() => {
+    if (pathname === "/login") return;
+
+    fetch("/api/auth/setup-status", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.mode === "enabled" && !data?.authenticated) {
+          const from =
+            window.location.pathname + window.location.search;
+          const loginUrl =
+            from && from !== "/"
+              ? `/login?from=${encodeURIComponent(from)}`
+              : "/login";
+          window.location.href = loginUrl;
+        }
+      })
+      .catch(() => {});
+  }, [pathname]);
 
   if (pathname === "/login") {
     return <ThemeProvider>{children}</ThemeProvider>;

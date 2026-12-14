@@ -1,9 +1,12 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireApiAuth } from "@/lib/auth";
 import { startOfWeek, startOfDay, subDays, format, differenceInDays } from "date-fns";
 
 export async function GET() {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   try {
     const now = new Date();
     const todayStart = startOfDay(now);

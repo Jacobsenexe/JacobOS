@@ -1,8 +1,11 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireApiAuth } from "@/lib/auth";
 
 export async function GET(req: Request) {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   try {
     const { searchParams } = new URL(req.url);
     const themeId = searchParams.get("themeId");
@@ -29,6 +32,8 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   try {
     const body = await req.json();
     const { themeId, projectId, startedAt, endedAt, durationSec, notes } = body;

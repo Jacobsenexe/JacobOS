@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireApiAuth } from "@/lib/auth";
 
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   try {
     const { id } = params;
     const body = await req.json();
@@ -26,6 +29,8 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
 }
 
 export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   try {
     const { id } = params;
     await prisma.session.delete({

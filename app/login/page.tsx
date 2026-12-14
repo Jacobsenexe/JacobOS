@@ -1,12 +1,7 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import {
-  browserSupportsWebAuthn,
-  startAuthentication,
-  startRegistration,
-} from "@simplewebauthn/browser";
 import {
   AlertTriangle,
   ArrowRight,
@@ -15,148 +10,162 @@ import {
   Fingerprint,
   KeyRound,
   Laptop,
+  Mail,
   ShieldAlert,
   Sparkles,
+  User,
 } from "lucide-react";
-import { sanitizeRedirectPath } from "@/lib/auth";
+import { authClient } from "@/lib/auth-client";
+import { sanitizeRedirectPath } from "@/lib/auth-config";
 
-interface AuthStatus {
+interface SetupStatus {
   mode: "enabled" | "disabled" | "misconfigured";
   authenticated: boolean;
+  hasUsers: boolean | null;
   hasPasskeys: boolean | null;
   dbError?: boolean;
   setupConfigured: boolean;
+  user?: { name: string; email: string } | null;
 }
 
-function formatWebAuthnError(err: unknown): string {
-  const name = (err as { name?: string })?.name;
-  if (name === "NotAllowedError") {
-    return "Der Passkey-Vorgang wurde abgebrochen oder ist abgelaufen.";
+function generateBootstrapSecret(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
   }
-  if (name === "InvalidStateError") {
-    return "Für dieses Gerät ist bereits ein Passkey registriert.";
-  }
-  if (name === "NotSupportedError") {
-    return "Dieser Browser oder dieses Gerät unterstützt keine Passkeys (WebAuthn).";
-  }
-  if (err instanceof Error && err.message) {
-    return err.message;
-  }
-  return "Passkey-Authentifizierung fehlgeschlagen.";
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
 function LoginForm() {
   const searchParams = useSearchParams();
   const from = searchParams.get("from");
 
-  const [status, setStatus] = useState<AuthStatus | null>(null);
-  const [webAuthnSupported, setWebAuthnSupported] = useState(true);
+  const [status, setStatus] = useState<SetupStatus | null>(null);
+  const [ownerName, setOwnerName] = useState("Jacob");
+  const [email, setEmail] = useState("");
   const [deviceName, setDeviceName] = useState("Mein Gerät");
   const [setupToken, setSetupToken] = useState("");
   const [showToken, setShowToken] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    setWebAuthnSupported(browserSupportsWebAuthn());
-
-    let active = true;
-    fetch("/api/auth/status")
-      .then((res) => res.json())
-      .then((data: AuthStatus) => {
-        if (!active) return;
-        if (data.authenticated || data.mode === "disabled") {
-          window.location.href = sanitizeRedirectPath(from);
-          return;
-        }
-        setStatus(data);
-      })
-      .catch(() => {
-        if (active) {
-          setStatus({
-            mode: "enabled",
-            authenticated: false,
-            hasPasskeys: null,
-            dbError: true,
-            setupConfigured: false,
-          });
-        }
+  const loadStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/auth/setup-status", { cache: "no-store" });
+      const data: SetupStatus = await res.json();
+      if (data.mode === "disabled" || (data.authenticated && data.hasPasskeys)) {
+        window.location.href = sanitizeRedirectPath(from);
+        return;
+      }
+      setStatus(data);
+    } catch {
+      setStatus({
+        mode: "enabled",
+        authenticated: false,
+        hasUsers: null,
+        hasPasskeys: null,
+        dbError: true,
+        setupConfigured: false,
       });
-
-    return () => {
-      active = false;
-    };
+    }
   }, [from]);
 
+  useEffect(() => {
+    loadStatus();
+  }, [loadStatus]);
+
   const handlePasskeyLogin = async () => {
-    if (submitting || !webAuthnSupported) return;
+    if (submitting) return;
     setError(null);
     setSubmitting(true);
 
     try {
-      const optRes = await fetch("/api/auth/passkey/login/options", {
-        method: "POST",
-      });
-      const options = await optRes.json().catch(() => ({}));
-      if (!optRes.ok) {
-        throw new Error(options.error || "Anmelde-Optionen konnten nicht geladen werden.");
+      const res = await authClient.signIn.passkey();
+      if (res?.error) {
+        setError(res.error.message || "Passkey-Anmeldung fehlgeschlagen.");
+        setSubmitting(false);
+        return;
       }
-
-      const assertion = await startAuthentication({ optionsJSON: options });
-
-      const verifyRes = await fetch("/api/auth/passkey/login/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ response: assertion }),
-      });
-      const verifyData = await verifyRes.json().catch(() => ({}));
-      if (!verifyRes.ok) {
-        throw new Error(verifyData.error || "Passkey-Anmeldung fehlgeschlagen.");
-      }
-
       window.location.href = sanitizeRedirectPath(from);
-    } catch (err) {
-      setError(formatWebAuthnError(err));
+    } catch (err: any) {
+      setError(err?.message || "Passkey-Anmeldung fehlgeschlagen.");
       setSubmitting(false);
     }
   };
 
-  const handleBootstrapRegister = async (e: React.FormEvent) => {
+  const handleBootstrapSetup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || !webAuthnSupported || !setupToken.trim()) return;
+    if (submitting || !email.trim() || !setupToken.trim()) return;
     setError(null);
     setSubmitting(true);
 
     try {
-      const optRes = await fetch("/api/auth/passkey/register/options", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ setupToken: setupToken.trim() }),
-      });
-      const options = await optRes.json().catch(() => ({}));
-      if (!optRes.ok) {
-        throw new Error(options.error || "Registrierung konnte nicht gestartet werden.");
+      const randomPassword = generateBootstrapSecret();
+      const signUpRes = await authClient.signUp.email(
+        {
+          name: ownerName.trim() || "Jacob",
+          email: email.trim(),
+          password: randomPassword,
+        },
+        {
+          headers: {
+            "x-setup-token": setupToken.trim(),
+          },
+        }
+      );
+
+      if (signUpRes?.error) {
+        setError(
+          signUpRes.error.message || "Account-Erstellung fehlgeschlagen."
+        );
+        setSubmitting(false);
+        return;
       }
 
-      const attestation = await startRegistration({ optionsJSON: options });
-
-      const verifyRes = await fetch("/api/auth/passkey/register/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          response: attestation,
-          name: deviceName.trim() || "Mein Gerät",
-          setupToken: setupToken.trim(),
-        }),
+      const passkeyRes = await authClient.passkey.addPasskey({
+        name: deviceName.trim() || "Mein Gerät",
       });
-      const verifyData = await verifyRes.json().catch(() => ({}));
-      if (!verifyRes.ok) {
-        throw new Error(verifyData.error || "Passkey-Registrierung fehlgeschlagen.");
+
+      if (passkeyRes?.error) {
+        setError(
+          passkeyRes.error.message ||
+            "Account wurde angelegt, aber Passkey-Verknüpfung wurde abgebrochen. Bitte jetzt verknüpfen."
+        );
+        setSubmitting(false);
+        await loadStatus();
+        return;
       }
 
       window.location.href = sanitizeRedirectPath(from);
-    } catch (err) {
-      setError(formatWebAuthnError(err));
+    } catch (err: any) {
+      setError(err?.message || "Ersteinrichtung fehlgeschlagen.");
+      setSubmitting(false);
+      await loadStatus();
+    }
+  };
+
+  const handleLinkFirstPasskey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (submitting) return;
+    setError(null);
+    setSubmitting(true);
+
+    try {
+      const res = await authClient.passkey.addPasskey({
+        name: deviceName.trim() || "Mein Gerät",
+      });
+
+      if (res?.error) {
+        setError(res.error.message || "Passkey-Verknüpfung fehlgeschlagen.");
+        setSubmitting(false);
+        return;
+      }
+
+      window.location.href = sanitizeRedirectPath(from);
+    } catch (err: any) {
+      setError(err?.message || "Passkey-Verknüpfung fehlgeschlagen.");
       setSubmitting(false);
     }
   };
@@ -174,7 +183,7 @@ function LoginForm() {
               JACOB<span className="text-accent">OS</span>
             </h1>
             <p className="text-[11px] text-zinc-500 font-mono uppercase tracking-tight">
-              Passkey-gesichertes Life OS
+              Better Auth · Passkey Security
             </p>
           </div>
         </div>
@@ -187,13 +196,14 @@ function LoginForm() {
           <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs space-y-2">
             <div className="flex items-center gap-2 font-semibold text-amber-200">
               <AlertTriangle className="w-4 h-4 shrink-0" />
-              <span>AUTH_SECRET fehlt</span>
+              <span>BETTER_AUTH_SECRET fehlt</span>
             </div>
             <p className="leading-relaxed text-amber-200/80">
               Im Produktionsmodus ist JacobOS aus Sicherheitsgründen gesperrt, bis{" "}
-              <code className="font-mono text-amber-100">AUTH_SECRET</code> (und für die
-              Ersteinrichtung <code className="font-mono text-amber-100">AUTH_SETUP_TOKEN</code>)
-              in den Vercel Environment Variables gesetzt sind.
+              <code className="font-mono text-amber-100">BETTER_AUTH_SECRET</code> (und
+              für die Ersteinrichtung{" "}
+              <code className="font-mono text-amber-100">AUTH_SETUP_TOKEN</code>) in den
+              Vercel Environment Variables gesetzt sind.
             </p>
           </div>
         ) : status.dbError ? (
@@ -207,16 +217,54 @@ function LoginForm() {
               aktuell fehlgeschlagen. Bitte Datenbank-Konfiguration und Schema-Push prüfen.
             </p>
           </div>
-        ) : !webAuthnSupported ? (
-          <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs space-y-1.5">
-            <div className="font-semibold text-red-200">WebAuthn nicht unterstützt</div>
-            <p className="text-red-200/80">
-              Bitte öffne JacobOS in einem aktuellen Browser (Chrome, Edge, Firefox oder Safari)
-              über HTTPS oder <code className="font-mono">localhost</code>.
-            </p>
-          </div>
-        ) : status.hasPasskeys === false ? (
-          /* First-time Passkey Bootstrap */
+        ) : status.authenticated && !status.hasPasskeys ? (
+          /* Resume interrupted Passkey linking */
+          <form onSubmit={handleLinkFirstPasskey} className="space-y-4">
+            <div className="p-3 rounded-xl bg-surface-50 border border-border text-xs text-zinc-400 leading-relaxed">
+              Account erstellt ({status.user?.email}). Bitte verknüpfe jetzt noch deinen{" "}
+              <span className="text-foreground font-medium">ersten Passkey</span>, um den
+              Zugang abzuschließen.
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="jacobos-resume-device"
+                className="text-xs font-medium text-zinc-300 flex items-center gap-1.5"
+              >
+                <Laptop className="w-3.5 h-3.5 text-accent" />
+                <span>Gerätename</span>
+              </label>
+              <input
+                id="jacobos-resume-device"
+                type="text"
+                value={deviceName}
+                onChange={(e) => setDeviceName(e.target.value)}
+                placeholder="z. B. Mein Laptop"
+                maxLength={60}
+                disabled={submitting}
+                className="w-full rounded-xl bg-surface-50 border border-border px-3.5 py-2 text-sm text-foreground placeholder:text-zinc-600 focus:outline-none focus:border-accent transition-colors"
+              />
+            </div>
+
+            {error && (
+              <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-400 text-xs">
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-accent-foreground text-xs font-semibold hover:opacity-90 disabled:opacity-50 shadow-glow-sm transition-all"
+            >
+              <Fingerprint className="w-4 h-4" />
+              <span>
+                {submitting ? "Warte auf Gerät..." : "Ersten Passkey jetzt verknüpfen"}
+              </span>
+            </button>
+          </form>
+        ) : !status.hasUsers ? (
+          /* Initial Single-User Bootstrap */
           !status.setupConfigured ? (
             <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs space-y-2">
               <div className="flex items-center gap-2 font-semibold text-amber-200">
@@ -224,27 +272,66 @@ function LoginForm() {
                 <span>AUTH_SETUP_TOKEN fehlt</span>
               </div>
               <p className="leading-relaxed text-amber-200/80">
-                Es ist noch kein Passkey registriert. Setze einmalig{" "}
-                <code className="font-mono text-amber-100">AUTH_SETUP_TOKEN</code> in Vercel oder
-                deiner <code className="font-mono text-amber-100">.env</code>, um deinen ersten
-                Passkey sicher zu verknüpfen.
+                Es existiert noch kein Besitzer-Account. Setze einmalig{" "}
+                <code className="font-mono text-amber-100">AUTH_SETUP_TOKEN</code> in
+                Vercel oder deiner <code className="font-mono text-amber-100">.env</code>,
+                um JacobOS einzurichten.
               </p>
             </div>
           ) : (
-            <form onSubmit={handleBootstrapRegister} className="space-y-4">
+            <form onSubmit={handleBootstrapSetup} className="space-y-3.5">
               <div className="p-3 rounded-xl bg-surface-50 border border-border text-xs text-zinc-400 leading-relaxed">
-                Ersteinrichtung: Verknüpfe deinen ersten{" "}
-                <span className="text-foreground font-medium">Passkey</span> (z. B. Fingerabdruck,
-                Windows Hello oder Hardware-Key) mit dem einmaligen Setup-Token.
+                Ersteinrichtung: Lege deinen einmaligen Besitzer-Account an und verknüpfe
+                direkt deinen ersten <span className="text-foreground font-medium">Passkey</span>.
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1">
+                <label
+                  htmlFor="jacobos-name"
+                  className="text-xs font-medium text-zinc-300 flex items-center gap-1.5"
+                >
+                  <User className="w-3.5 h-3.5 text-accent" />
+                  <span>Name</span>
+                </label>
+                <input
+                  id="jacobos-name"
+                  type="text"
+                  value={ownerName}
+                  onChange={(e) => setOwnerName(e.target.value)}
+                  required
+                  disabled={submitting}
+                  className="w-full rounded-xl bg-surface-50 border border-border px-3.5 py-2 text-sm text-foreground focus:outline-none focus:border-accent transition-colors"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="jacobos-email"
+                  className="text-xs font-medium text-zinc-300 flex items-center gap-1.5"
+                >
+                  <Mail className="w-3.5 h-3.5 text-accent" />
+                  <span>E-Mail</span>
+                </label>
+                <input
+                  id="jacobos-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="jacob@example.com"
+                  required
+                  autoFocus
+                  disabled={submitting}
+                  className="w-full rounded-xl bg-surface-50 border border-border px-3.5 py-2 text-sm text-foreground placeholder:text-zinc-600 focus:outline-none focus:border-accent transition-colors"
+                />
+              </div>
+
+              <div className="space-y-1">
                 <label
                   htmlFor="jacobos-device-name"
                   className="text-xs font-medium text-zinc-300 flex items-center gap-1.5"
                 >
                   <Laptop className="w-3.5 h-3.5 text-accent" />
-                  <span>Gerätename</span>
+                  <span>Gerätename (Passkey)</span>
                 </label>
                 <input
                   id="jacobos-device-name"
@@ -258,7 +345,7 @@ function LoginForm() {
                 />
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 <label
                   htmlFor="jacobos-setup-token"
                   className="text-xs font-medium text-zinc-300 flex items-center gap-1.5"
@@ -273,7 +360,7 @@ function LoginForm() {
                     value={setupToken}
                     onChange={(e) => setSetupToken(e.target.value)}
                     placeholder="AUTH_SETUP_TOKEN"
-                    autoFocus
+                    required
                     disabled={submitting}
                     className="w-full rounded-xl bg-surface-50 border border-border px-3.5 py-2 pr-10 text-sm text-foreground placeholder:text-zinc-600 focus:outline-none focus:border-accent transition-colors"
                   />
@@ -296,20 +383,37 @@ function LoginForm() {
 
               <button
                 type="submit"
-                disabled={!setupToken.trim() || submitting}
+                disabled={!email.trim() || !setupToken.trim() || submitting}
                 className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-accent-foreground text-xs font-semibold hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed shadow-glow-sm transition-all"
               >
                 <Fingerprint className="w-4 h-4" />
-                <span>{submitting ? "Registriere Passkey..." : "Ersten Passkey registrieren"}</span>
+                <span>
+                  {submitting
+                    ? "Richte Account & Passkey ein..."
+                    : "Account & ersten Passkey einrichten"}
+                </span>
               </button>
             </form>
           )
+        ) : !status.hasPasskeys ? (
+          <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs space-y-2">
+            <div className="flex items-center gap-2 font-semibold text-amber-200">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>Passkey fehlt noch</span>
+            </div>
+            <p className="leading-relaxed text-amber-200/80">
+              Es wurde bereits ein Account angelegt, aber noch kein Passkey verknüpft.
+              Falls du den Vorgang abgebrochen hast und keine aktive Session mehr hast,
+              lösche die Zeile in der Tabelle <code className="font-mono">user</code> in
+              deiner Postgres-Datenbank, um die Einrichtung neu zu starten.
+            </p>
+          </div>
         ) : (
           /* Standard Passkey Login */
           <div className="space-y-4">
             <p className="text-xs text-zinc-400 leading-relaxed">
-              Melde dich kryptografisch sicher mit deinem hinterlegten Passkey an (z. B.
-              Fingerabdruck, Windows Hello, Face ID oder Sicherheitsschlüssel).
+              Melde dich kryptografisch sicher über Better Auth mit deinem hinterlegten
+              Passkey an (Fingerabdruck, Windows Hello, Face ID oder Sicherheitsschlüssel).
             </p>
 
             {error && (

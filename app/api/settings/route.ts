@@ -2,8 +2,11 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getGoogleConfig, isGoogleConfigured } from "@/lib/google";
+import { requireApiAuth } from "@/lib/auth";
 
 export async function GET() {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   try {
     let preference = await prisma.userPreference.findUnique({ where: { id: "default" } });
     if (!preference) {
@@ -26,6 +29,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   try {
     const body = await req.json();
     const { action, activeThemeId, breakIntervalMins, notifications } = body;

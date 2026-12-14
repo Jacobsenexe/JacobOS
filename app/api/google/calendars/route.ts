@@ -1,6 +1,7 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireApiAuth } from "@/lib/auth";
 import {
   disconnectGoogle,
   getGoogleConfig,
@@ -10,6 +11,8 @@ import {
 } from "@/lib/google";
 
 export async function GET() {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   const configured = isGoogleConfigured();
   const config = await getGoogleConfig();
   const connected = Boolean(configured && config?.refreshToken);
@@ -49,6 +52,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   try {
     const { selected, defaultCalendarId } = await req.json();
     const data = {
@@ -67,6 +72,8 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE() {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   try {
     await disconnectGoogle();
     return NextResponse.json({ success: true });

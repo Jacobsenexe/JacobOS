@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { addDays, format, subDays } from "date-fns";
 import { prisma } from "@/lib/prisma";
+import { requireApiAuth } from "@/lib/auth";
 import { parseInputDate } from "@/lib/utils";
 import {
   CalendarEventDTO,
@@ -37,6 +38,8 @@ async function isGoogleConnected() {
 }
 
 export async function GET(req: Request) {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   const url = new URL(req.url);
   const now = new Date();
   const start = url.searchParams.get("start") ? new Date(url.searchParams.get("start")!) : subDays(now, 31);
@@ -69,6 +72,8 @@ async function loadLocal(start: Date, end: Date) {
 }
 
 export async function POST(req: Request) {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   try {
     const body = await req.json();
     const { title, description, startDate, endDate, allDay, color, colorId, calendarId } = body;

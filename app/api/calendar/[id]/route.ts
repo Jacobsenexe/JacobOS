@@ -1,10 +1,13 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireApiAuth } from "@/lib/auth";
 import { parseInputDate } from "@/lib/utils";
 import { decodeGoogleId, deleteEvent, isAuthError, moveEvent, updateEvent } from "@/lib/google";
 
 export async function PUT(req: Request, { params }: { params: { id: string } }) {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   try {
     const body = await req.json();
     const { title, description, startDate, endDate, allDay, color, colorId, calendarId } = body;
@@ -48,6 +51,8 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
 }
 
 export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+  const denied = await requireApiAuth();
+  if (denied) return denied;
   try {
     const google = decodeGoogleId(params.id);
     if (google) {
