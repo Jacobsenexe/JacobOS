@@ -1,6 +1,6 @@
 datasource db {
-  provider = "sqlite"
-  url      = "file:./jacobos.db"
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 generator client {
@@ -71,19 +71,4 @@ model UserPreference {
   activeThemeId     String  @default("linear-dark") // linear-dark, tokyo-night, nord, oled, cyberpunk
   breakIntervalMins Int     @default(45)            // Break reminder frequency
   notifications     Boolean @default(true)
-}
-
-model ActiveTimer {
-  id             String    @id @default("default")
-  isRunning      Boolean   @default(false)
-  isPaused       Boolean   @default(false)
-  themeId        String?
-  themeName      String?
-  themeColor     String?
-  projectId      String?
-  projectName    String?
-  sessionStartAt DateTime?
-  resumedAt      DateTime?
-  baseElapsedSec Int       @default(0)
-  updatedAt      DateTime  @updatedAt
 }

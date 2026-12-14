@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { usePathname } from "next/navigation";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { TimerProvider } from "@/context/TimerContext";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -10,7 +11,12 @@ import { BreakAlertBanner } from "@/components/timer/BreakAlertBanner";
 import { FinishSessionModal } from "@/components/timer/FinishSessionModal";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
+
+  if (pathname === "/login") {
+    return <ThemeProvider>{children}</ThemeProvider>;
+  }
 
   return (
     <ThemeProvider>

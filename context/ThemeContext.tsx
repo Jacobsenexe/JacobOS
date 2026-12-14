@@ -28,9 +28,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
     // 2. Fallback to API preferences
     fetch("/api/settings")
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) return null;
+        return res.json();
+      })
       .then((data) => {
-        if (data.preference?.activeThemeId) {
+        if (data?.preference?.activeThemeId) {
           const found = THEMES.find((t) => t.id === data.preference.activeThemeId);
           if (found) {
             applyTheme(found);

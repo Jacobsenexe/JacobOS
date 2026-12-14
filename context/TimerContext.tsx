@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from "react";
+import React, { createContext, useContext, useEffect, useState, useRef } from "react";
 
 export interface ActiveThemeMeta {
   id: string;
@@ -49,41 +49,6 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
 
   const lastBreakAlertAtMin = useRef<number>(0);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
-  const lastServerUpdatedAtRef = useRef<number>(0);
-  const isSyncingRef = useRef<boolean>(false);
-
-  const syncTimerToServer = useCallback(async (payload: Record<string, unknown>) => {
-    isSyncingRef.current = true;
-    try {
-      const res = await fetch("/api/timer/status", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (typeof data.updatedAt === "number") {
-          lastServerUpdatedAtRef.current = data.updatedAt;
-        }
-      }
-    } catch {
-      // Ignore network errors while keeping local timer running
-    } finally {
-      isSyncingRef.current = false;
-    }
-  }, []);
-
-  const resetLocalState = useCallback(() => {
-    setIsRunning(false);
-    setIsPaused(false);
-    setElapsedSeconds(0);
-    setSelectedTheme(null);
-    setSelectedProject(null);
-    setSessionStartTime(null);
-    setBreakReminderActive(false);
-    setIsFinishModalOpen(false);
-    localStorage.removeItem("jacobos-active-timer");
-  }, []);
 
   // Restore timer from localStorage on mount
   useEffect(() => {
@@ -104,25 +69,19 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
           if (!paused) {
             const deltaSec = parsed.savedAt
               ? Math.max(0, Math.floor((Date.now() - parsed.savedAt) / 1000))
-              : Math.max(0, Math.floor((Date.now() - new Date(parsed.sessionStartTime).getTime()) / 1000) - restoredSec);
+              : Math.max(
+                  0,
+                  Math.floor((Date.now() - new Date(parsed.sessionStartTime).getTime()) / 1000) - restoredSec
+                );
             restoredSec = (parsed.elapsedSeconds || 0) + deltaSec;
           }
           setElapsedSeconds(restoredSec);
-
-          syncTimerToServer({
-            action: "start",
-            theme: parsed.selectedTheme,
-            project: parsed.selectedProject,
-            sessionStartAt: parsed.sessionStartTime,
-            elapsedSeconds: restoredSec,
-            isPaused: paused,
-          });
         }
       }
     } catch (e) {
       console.error("Error restoring timer state:", e);
     }
-  }, [syncTimerToServer]);
+  }, []);
 
   // Timer tick
   useEffect(() => {
@@ -176,36 +135,6 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isRunning, isPaused, elapsedSeconds, selectedTheme, selectedProject, sessionStartTime, breakIntervalMins]);
 
-  // Poll server status so external controls (e.g. GNOME top-bar extension) sync back
-  useEffect(() => {
-    if (!isRunning || isFinishModalOpen) return;
-
-    const pollId = setInterval(async () => {
-      if (isSyncingRef.current) return;
-      try {
-        const res = await fetch("/api/timer/status", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (isSyncingRef.current) return;
-        if (typeof data.updatedAt === "number" && data.updatedAt > lastServerUpdatedAtRef.current) {
-          lastServerUpdatedAtRef.current = data.updatedAt;
-          if (!data.isRunning) {
-            resetLocalState();
-          } else if (data.isPaused !== isPaused) {
-            setIsPaused(data.isPaused);
-            if (typeof data.elapsedSeconds === "number") {
-              setElapsedSeconds(data.elapsedSeconds);
-            }
-          }
-        }
-      } catch {
-        // Ignore transient polling failures
-      }
-    }, 2500);
-
-    return () => clearInterval(pollId);
-  }, [isRunning, isPaused, isFinishModalOpen, resetLocalState]);
-
   const triggerBreakAlert = (mins: number) => {
     setBreakReminderActive(true);
     // Browser notification
@@ -222,24 +151,14 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   };
 
   const startTimer = (theme: ActiveThemeMeta, project?: ActiveProjectMeta | null) => {
-    const start = new Date();
     setSelectedTheme(theme);
     setSelectedProject(project || null);
     setElapsedSeconds(0);
     lastBreakAlertAtMin.current = 0;
     setBreakReminderActive(false);
-    setSessionStartTime(start);
+    setSessionStartTime(new Date());
     setIsRunning(true);
     setIsPaused(false);
-
-    syncTimerToServer({
-      action: "start",
-      theme,
-      project: project || null,
-      sessionStartAt: start.toISOString(),
-      elapsedSeconds: 0,
-      isPaused: false,
-    });
 
     // Request notification permission if not yet decided
     if (typeof window !== "undefined" && "Notification" in window && Notification.permission === "default") {
@@ -249,22 +168,26 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
 
   const pauseTimer = () => {
     setIsPaused(true);
-    syncTimerToServer({ action: "pause", elapsedSeconds });
   };
 
   const resumeTimer = () => {
     setIsPaused(false);
-    syncTimerToServer({ action: "resume", elapsedSeconds });
   };
 
   const stopAndReset = () => {
-    resetLocalState();
-    syncTimerToServer({ action: "stop" });
+    setIsRunning(false);
+    setIsPaused(false);
+    setElapsedSeconds(0);
+    setSelectedTheme(null);
+    setSelectedProject(null);
+    setSessionStartTime(null);
+    setBreakReminderActive(false);
+    setIsFinishModalOpen(false);
+    localStorage.removeItem("jacobos-active-timer");
   };
 
   const openFinishModal = () => {
     setIsPaused(true);
-    syncTimerToServer({ action: "pause", elapsedSeconds });
     setIsFinishModalOpen(true);
   };
 

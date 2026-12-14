@@ -2,7 +2,7 @@ export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
 import { google } from "googleapis";
 import { prisma } from "@/lib/prisma";
-import { createOAuthClient } from "@/lib/google";
+import { createOAuthClient, resolveRedirectUri } from "@/lib/google";
 
 export async function GET(req: Request) {
   const url = new URL(req.url);
@@ -14,7 +14,8 @@ export async function GET(req: Request) {
   }
 
   try {
-    const client = createOAuthClient();
+    const redirectUri = resolveRedirectUri(req);
+    const client = createOAuthClient(redirectUri);
     const { tokens } = await client.getToken(code);
     client.setCredentials(tokens);
 

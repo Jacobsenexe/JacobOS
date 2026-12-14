@@ -26,6 +26,11 @@ export function GoogleCalendarSettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState<{ ok: boolean; text: string } | null>(null);
+  const [callbackUri, setCallbackUri] = useState("http://localhost:3000/api/google/callback");
+
+  useEffect(() => {
+    setCallbackUri(`${window.location.origin}/api/google/callback`);
+  }, []);
 
   const load = async () => {
     setLoading(true);
@@ -141,7 +146,7 @@ export function GoogleCalendarSettings() {
             <li>OAuth-Zustimmungsbildschirm (Extern) einrichten und dich als Testnutzer eintragen.</li>
             <li>
               OAuth-Client-ID (Webanwendung) erstellen, Redirect-URI:{" "}
-              <code className="font-mono text-zinc-300">http://localhost:3000/api/google/callback</code>
+              <code className="font-mono text-zinc-300">{callbackUri}</code>
             </li>
             <li>
               <code className="font-mono text-zinc-300">.env.example</code> nach <code className="font-mono text-zinc-300">.env</code> kopieren, Client-ID + Secret eintragen und den Server neu starten.

@@ -45,16 +45,36 @@ export function isGoogleConfigured(): boolean {
   return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 }
 
-export function createOAuthClient() {
+export function resolveRedirectUri(req?: Request): string {
+  if (process.env.GOOGLE_REDIRECT_URI) {
+    return process.env.GOOGLE_REDIRECT_URI;
+  }
+  if (req) {
+    const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const forwardedHost = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+    const host = forwardedHost || req.headers.get("host")?.trim();
+    if (host) {
+      const proto = forwardedProto || (host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https");
+      return `${proto}://${host}/api/google/callback`;
+    }
+    return `${new URL(req.url).origin}/api/google/callback`;
+  }
+  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}/api/google/callback`;
+  }
+  return "http://localhost:3000/api/google/callback";
+}
+
+export function createOAuthClient(redirectUri?: string) {
   return new google.auth.OAuth2(
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET,
-    process.env.GOOGLE_REDIRECT_URI || "http://localhost:3000/api/google/callback"
+    redirectUri || resolveRedirectUri()
   );
 }
 
-export function getAuthUrl(): string {
-  return createOAuthClient().generateAuthUrl({
+export function getAuthUrl(redirectUri?: string): string {
+  return createOAuthClient(redirectUri).generateAuthUrl({
     access_type: "offline",
     prompt: "consent", // always return a refresh token
     scope: GOOGLE_SCOPES,

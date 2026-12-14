@@ -1,10 +1,11 @@
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
-import { getAuthUrl, isGoogleConfigured } from "@/lib/google";
+import { getAuthUrl, isGoogleConfigured, resolveRedirectUri } from "@/lib/google";
 
 export async function GET(req: Request) {
   if (!isGoogleConfigured()) {
     return NextResponse.redirect(new URL("/settings?google=missing-env", req.url));
   }
-  return NextResponse.redirect(getAuthUrl());
+  const redirectUri = resolveRedirectUri(req);
+  return NextResponse.redirect(getAuthUrl(redirectUri));
 }

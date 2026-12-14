@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTimer } from "@/context/TimerContext";
@@ -16,12 +16,30 @@ import {
   Sparkles,
   Play,
   Pause,
+  LogOut,
 } from "lucide-react";
 
 export function Sidebar() {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [authEnabled, setAuthEnabled] = useState(false);
   const { isRunning, isPaused, elapsedSeconds, selectedTheme, pauseTimer, resumeTimer } = useTimer();
+
+  useEffect(() => {
+    fetch("/api/auth/status")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.mode === "enabled") {
+          setAuthEnabled(true);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleLogout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    window.location.href = "/login";
+  };
 
   const navItems = [
     { label: "Dashboard", href: "/", icon: LayoutDashboard },
@@ -138,16 +156,30 @@ export function Sidebar() {
         </div>
       )}
 
-      {/* Collapse Toggle Footer */}
-      {isCollapsed && (
-        <div className="p-3 border-t border-border flex justify-center">
-          <button
-            onClick={() => setIsCollapsed(false)}
-            className="p-1.5 rounded-lg text-zinc-400 hover:text-foreground hover:bg-surface-200 transition-colors"
-            title="Expand sidebar"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
+      {/* Footer: Logout & Collapse Toggle */}
+      {(authEnabled || isCollapsed) && (
+        <div className="p-3 border-t border-border flex flex-col gap-1.5">
+          {authEnabled && (
+            <button
+              onClick={handleLogout}
+              className={`flex items-center gap-3 px-3 py-2 rounded-xl text-xs font-medium text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition-colors ${
+                isCollapsed ? "justify-center px-0" : ""
+              }`}
+              title="Abmelden"
+            >
+              <LogOut className="w-4 h-4 shrink-0" />
+              {!isCollapsed && <span>Abmelden</span>}
+            </button>
+          )}
+          {isCollapsed && (
+            <button
+              onClick={() => setIsCollapsed(false)}
+              className="mx-auto p-1.5 rounded-lg text-zinc-400 hover:text-foreground hover:bg-surface-200 transition-colors"
+              title="Expand sidebar"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          )}
         </div>
       )}
     </aside>

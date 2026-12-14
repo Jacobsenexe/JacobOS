@@ -7,7 +7,10 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "next lint",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "vercel-build": "node scripts/vercel-build.mjs",
+    "db:push": "prisma db push",
+    "db:import-backup": "node scripts/import-backup.mjs"
   },
   "dependencies": {
     "@prisma/client": "^5.21.1",

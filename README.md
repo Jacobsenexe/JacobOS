@@ -1,6 +1,6 @@
 # JacobOS — Personal Life Operating System
 
-A modern, minimalist web application built with **Next.js 14**, **TypeScript**, **Tailwind CSS**, and **SQLite (Prisma)** designed to manage your life, focus, learning, and schedule.
+A modern, minimalist web application built with **Next.js 14**, **TypeScript**, **Tailwind CSS**, and **PostgreSQL (Prisma)** designed to manage your life, focus, learning, and schedule.
 
 ---
 
@@ -45,6 +45,8 @@ A modern, minimalist web application built with **Next.js 14**, **TypeScript**, 
 
 ### 1. Install & Setup
 ```bash
+cp .env.example .env
+# DATABASE_URL (PostgreSQL) und optional AUTH_PASSWORD in .env eintragen
 npm install
 npx prisma db push
 ```
@@ -74,25 +76,26 @@ Die native Notion Calendar App speichert Termine im verbundenen Google-Konto. Um
    ```
    http://localhost:3000/api/google/callback
    ```
-4. Kopiere `.env.example` nach `.env`, trage `GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET` ein und starte den Server neu.
+   *(Für die Cloud-Version zusätzlich `https://<deine-vercel-domain>/api/google/callback` eintragen.)*
+4. Kopiere `.env.example` nach `.env`, trage `GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET` ein (`GOOGLE_REDIRECT_URI` kann leer bleiben, wenn sie dynamisch aus der Domain ermittelt werden soll) und starte den Server neu.
 5. Öffne in JacobOS **Settings → Google Calendar · Notion Calendar**, klicke auf **Mit Google verbinden**, wähle die anzuzeigenden Kalender sowie deinen Standard-Kalender für neue Termine aus.
 
 ---
 
-## 🖥️ Fedora GNOME Top-Bar Anzeige
+## ☁️ Cloud-Deployment (Vercel + Neon Postgres)
 
-Sobald in JacobOS eine Focus-Session läuft, zeigt die lokale GNOME-Shell-Extension `jacobos-timer@local` das aktive Thema samt Live-Stoppuhr direkt oben in deiner Fedora-Leiste an (inklusive Klick-Menü für **Pausieren / Fortsetzen** und **JacobOS öffnen**).
+Damit du am Laptop entwickeln und JacobOS auf deinem PC (oder Handy) jederzeit im Browser bzw. als Desktop-App nutzen kannst:
 
-### Installieren & Aktivieren
-```bash
-./gnome-extension/install.sh
-```
-> **Hinweis (Wayland):** Falls GNOME Shell die neue Extension beim ersten Installieren noch nicht erkennt, melde dich einmal kurz ab und wieder an und aktiviere sie danach mit:
-> ```bash
-> gnome-extensions enable jacobos-timer@local
-> ```
-
-### Deinstallieren
-```bash
-./gnome-extension/uninstall.sh
-```
+1. **Repo zu GitHub pushen** (`git push`).
+2. **Auf [vercel.com](https://vercel.com/) einloggen**, auf **Add New → Project** klicken und das `JacobOS`-Repository importieren.
+3. **Kostenlose Postgres-Datenbank verbinden:** Im Vercel-Projekt unter **Storage → Create Database → Neon (Postgres)** anlegen und mit dem Projekt verknüpfen (Vercel setzt `DATABASE_URL` und `DATABASE_URL_UNPOOLED` automatisch).
+4. **Environment Variables in Vercel setzen** (*Settings → Environment Variables*):
+   - `AUTH_PASSWORD` — dein persönliches Login-Passwort (ohne diese Variable ist die App in Produktion gesperrt).
+   - `AUTH_SECRET` — langer Zufallsstring für Session-Cookies (z. B. via `openssl rand -hex 32`).
+   - Optional für Google Calendar: `GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET` (inkl. `https://<deine-domain>.vercel.app/api/google/callback` in der Google Cloud Console unter *Authorized redirect URIs*).
+5. **Deployen:** Vercel nutzt `vercel.json` (`npm run vercel-build`), generiert den Prisma-Client, pusht automatisch das Schema in Neon (`prisma db push`) und baut die App.
+6. **Lokale SQLite-Daten importieren (optional):** Falls ein Export in `prisma/sqlite-backup.json` liegt, kannst du ihn einmalig mit deiner Neon-`DATABASE_URL` hochladen:
+   ```bash
+   DATABASE_URL="postgresql://..." npm run db:import-backup
+   ```
+7. **Als PC-App installieren (PWA):** Öffne deine Vercel-URL am PC in Chrome/Edge und klicke rechts in der Adressleiste auf **„JacobOS installieren“**, um ein eigenes App-Fenster ohne Browser-Leiste in der Taskleiste zu haben.
