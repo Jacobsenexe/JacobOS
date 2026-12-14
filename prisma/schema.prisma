@@ -72,3 +72,23 @@ model UserPreference {
   breakIntervalMins Int     @default(45)            // Break reminder frequency
   notifications     Boolean @default(true)
 }
+
+model Passkey {
+  id         String    @id // base64url credential ID
+  name       String    @default("Mein Gerät")
+  publicKey  Bytes     // COSE public key bytes
+  counter    BigInt    @default(0)
+  deviceType String    @default("singleDevice")
+  backedUp   Boolean   @default(false)
+  transports String    @default("[]") // JSON array of transports
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+}
+
+model AuthChallenge {
+  id        String   @id @default(cuid())
+  challenge String   @unique
+  type      String   // "registration" | "authentication"
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}

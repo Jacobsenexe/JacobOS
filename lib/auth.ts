@@ -1,19 +1,25 @@
 export const SESSION_COOKIE_NAME = "jacobos_session";
-export const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 30; // 30 days
+export const CHALLENGE_COOKIE_NAME = "jacobos_challenge_id";
+export const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 14; // 14 days
+export const CHALLENGE_MAX_AGE_SEC = 300; // 5 minutes
 
 export type AuthMode = "enabled" | "disabled" | "misconfigured";
 
 const encoder = new TextEncoder();
 
 export function getAuthMode(): AuthMode {
-  const password = process.env.AUTH_PASSWORD;
-  if (password && password.length > 0) {
+  const secret = process.env.AUTH_SECRET;
+  if (secret && secret.length > 0) {
     return "enabled";
   }
   if (process.env.VERCEL === "1" || process.env.NODE_ENV === "production") {
     return "misconfigured";
   }
   return "disabled";
+}
+
+export function isSetupTokenConfigured(): boolean {
+  return Boolean(process.env.AUTH_SETUP_TOKEN && process.env.AUTH_SETUP_TOKEN.length > 0);
 }
 
 function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
@@ -44,8 +50,8 @@ function base64UrlToBytes(str: string): Uint8Array {
   return bytes;
 }
 
-export async function verifyPassword(input: string): Promise<boolean> {
-  const expected = process.env.AUTH_PASSWORD;
+export async function verifySetupToken(input: string): Promise<boolean> {
+  const expected = process.env.AUTH_SETUP_TOKEN;
   if (!expected || !input) return false;
 
   const [inputHash, expectedHash] = await Promise.all([
@@ -57,10 +63,10 @@ export async function verifyPassword(input: string): Promise<boolean> {
 }
 
 async function getSigningKey(): Promise<CryptoKey> {
-  const secret =
-    process.env.AUTH_SECRET && process.env.AUTH_SECRET.length > 0
-      ? process.env.AUTH_SECRET
-      : `jacobos-auth:${process.env.AUTH_PASSWORD || ""}`;
+  const secret = process.env.AUTH_SECRET;
+  if (!secret || secret.length === 0) {
+    throw new Error("AUTH_SECRET is not configured");
+  }
 
   return crypto.subtle.importKey(
     "raw",
@@ -111,4 +117,9 @@ export function sanitizeRedirectPath(raw: string | null): string {
     return "/";
   }
   return raw;
+}
+
+export function isHttpsRequest(req: Request): boolean {
+  const forwardedProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  return forwardedProto === "https" || req.url.startsWith("https://");
 }

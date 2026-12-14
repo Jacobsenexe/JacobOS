@@ -46,7 +46,7 @@ A modern, minimalist web application built with **Next.js 14**, **TypeScript**, 
 ### 1. Install & Setup
 ```bash
 cp .env.example .env
-# DATABASE_URL (PostgreSQL) und optional AUTH_PASSWORD in .env eintragen
+# DATABASE_URL (PostgreSQL) sowie optional AUTH_SECRET & AUTH_SETUP_TOKEN in .env eintragen
 npm install
 npx prisma db push
 ```
@@ -90,12 +90,16 @@ Damit du am Laptop entwickeln und JacobOS auf deinem PC (oder Handy) jederzeit i
 2. **Auf [vercel.com](https://vercel.com/) einloggen**, auf **Add New → Project** klicken und das `JacobOS`-Repository importieren.
 3. **Kostenlose Postgres-Datenbank verbinden:** Im Vercel-Projekt unter **Storage → Create Database → Neon (Postgres)** anlegen und mit dem Projekt verknüpfen (Vercel setzt `DATABASE_URL` und `DATABASE_URL_UNPOOLED` automatisch).
 4. **Environment Variables in Vercel setzen** (*Settings → Environment Variables*):
-   - `AUTH_PASSWORD` — dein persönliches Login-Passwort (ohne diese Variable ist die App in Produktion gesperrt).
-   - `AUTH_SECRET` — langer Zufallsstring für Session-Cookies (z. B. via `openssl rand -hex 32`).
+   - `AUTH_SECRET` — langer Zufallsstring für signierte Session-Cookies (z. B. via `openssl rand -hex 32`). Ohne diese Variable ist die App in Produktion gesperrt.
+   - `AUTH_SETUP_TOKEN` — einmaliger Setup-Token für die Registrierung deines ersten Passkeys (wird automatisch ignoriert, sobald mindestens 1 Passkey in der Datenbank existiert).
    - Optional für Google Calendar: `GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET` (inkl. `https://<deine-domain>.vercel.app/api/google/callback` in der Google Cloud Console unter *Authorized redirect URIs*).
 5. **Deployen:** Vercel nutzt `vercel.json` (`npm run vercel-build`), generiert den Prisma-Client, pusht automatisch das Schema in Neon (`prisma db push`) und baut die App.
-6. **Lokale SQLite-Daten importieren (optional):** Falls ein Export in `prisma/sqlite-backup.json` liegt, kannst du ihn einmalig mit deiner Neon-`DATABASE_URL` hochladen:
+6. **Passkey einrichten (Passkey-Only-Login):**
+   - Öffne deine Vercel-URL, gib den `AUTH_SETUP_TOKEN` ein und registriere deinen **ersten Passkey** (z. B. Fingerabdruck, Windows Hello oder Hardware-Key).
+   - Optional kannst du `AUTH_SETUP_TOKEN` danach aus Vercel wieder entfernen (er ist ohnehin automatisch deaktiviert, sobald ein Passkey existiert).
+   - Öffne anschließend in JacobOS **Settings → Sicherheit & Passkeys** auf deinem zweiten Gerät (z. B. PC mit Windows Hello oder Smartphone), um einen **2. Backup-Passkey** zu hinterlegen.
+7. **Lokale SQLite-Daten importieren (optional):** Falls ein Export in `prisma/sqlite-backup.json` liegt, kannst du ihn einmalig mit deiner Neon-`DATABASE_URL` hochladen:
    ```bash
    DATABASE_URL="postgresql://..." npm run db:import-backup
    ```
-7. **Als PC-App installieren (PWA):** Öffne deine Vercel-URL am PC in Chrome/Edge und klicke rechts in der Adressleiste auf **„JacobOS installieren“**, um ein eigenes App-Fenster ohne Browser-Leiste in der Taskleiste zu haben.
+8. **Als PC-App installieren (PWA):** Öffne deine Vercel-URL am PC in Chrome/Edge und klicke rechts in der Adressleiste auf **„JacobOS installieren“**, um ein eigenes App-Fenster ohne Browser-Leiste in der Taskleiste zu haben.

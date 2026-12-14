@@ -6,9 +6,12 @@ import {
 } from "@/lib/auth";
 
 const PUBLIC_PATHS = new Set([
-  "/api/auth/login",
-  "/api/auth/logout",
   "/api/auth/status",
+  "/api/auth/logout",
+  "/api/auth/passkey/login/options",
+  "/api/auth/passkey/login/verify",
+  "/api/auth/passkey/register/options",
+  "/api/auth/passkey/register/verify",
   "/manifest.webmanifest",
   "/icon.svg",
   "/favicon.ico",
@@ -42,7 +45,7 @@ export async function middleware(req: NextRequest) {
     }
     if (pathname.startsWith("/api/")) {
       return NextResponse.json(
-        { error: "AUTH_PASSWORD is not configured" },
+        { error: "AUTH_SECRET is not configured" },
         { status: 503 }
       );
     }

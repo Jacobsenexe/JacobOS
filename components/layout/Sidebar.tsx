@@ -29,7 +29,7 @@ export function Sidebar() {
     fetch("/api/auth/status")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data?.mode === "enabled") {
+        if (data?.mode === "enabled" && data?.authenticated) {
           setAuthEnabled(true);
         }
       })

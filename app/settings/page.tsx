@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useTheme } from "@/context/ThemeContext";
 import { useTimer } from "@/context/TimerContext";
 import { GoogleCalendarSettings } from "@/components/settings/GoogleCalendarSettings";
+import { PasskeySettings } from "@/components/settings/PasskeySettings";
 import {
   Settings as SettingsIcon,
   Palette,
@@ -152,6 +153,9 @@ export default function SettingsPage() {
 
       {/* SECTION 3: GOOGLE CALENDAR (NOTION CALENDAR) */}
       <GoogleCalendarSettings />
+
+      {/* SECTION 4: SECURITY & PASSKEYS */}
+      <PasskeySettings />
     </div>
   );
 }
